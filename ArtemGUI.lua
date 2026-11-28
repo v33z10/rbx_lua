@@ -125,7 +125,7 @@ MiniStroke.Color = RedColor
 MiniStroke.Thickness = 1.6
 MiniStroke.Parent = MiniButton
 
--- Главное окно
+-- Главное окно (адаптируется под экран телефона и ПК)
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
 MainFrame.Size = UDim2.new(0, 375, 0, 520)
@@ -141,6 +141,27 @@ local MainStroke = Instance.new("UIStroke")
 MainStroke.Color = Color3.fromRGB(58, 60, 68)
 MainStroke.Thickness = 1.2
 MainStroke.Parent = MainFrame
+
+local function fitMainFrameToViewport()
+	if isUnloaded then return end
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	local w = math.clamp(vp.X - 24, 240, 375)
+	local h = math.clamp(vp.Y - 48, 220, 520)
+	MainFrame.Size = UDim2.new(0, w, 0, h)
+	MainFrame.Position = UDim2.new(0.5, -math.floor(w / 2), 0.5, -math.floor(h / 2))
+end
+
+fitMainFrameToViewport()
+trackConn(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	fitMainFrameToViewport()
+	if workspace.CurrentCamera then
+		trackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitMainFrameToViewport))
+	end
+end))
+if workspace.CurrentCamera then
+	trackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitMainFrameToViewport))
+end
 
 -- Шапка
 local TopBar = Instance.new("Frame")
@@ -171,7 +192,7 @@ Title.Size = UDim2.new(1, -100, 1, 0)
 Title.Position = UDim2.new(0, 14, 0, 0)
 Title.BackgroundTransparency = 1
 Title.RichText = true
-Title.Text = '<font color="#DC2832">ArtemGUI</font> <font color="#8E93A0">•</font> <font color="#F0F2F6">Universal v1.03</font>'
+Title.Text = '<font color="#DC2832">ArtemGUI</font> <font color="#8E93A0">•</font> <font color="#F0F2F6">Universal v1.04</font>'
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 15
 Title.TextXAlignment = Enum.TextXAlignment.Left
@@ -781,23 +802,31 @@ local function updateSpinAndCrush(dt)
 	end)
 
 	if not crushAttachment or not crushAttachment.Parent then
-		crushAttachment = Instance.new("Attachment")
-		crushAttachment.Name = "ArtemCrushAttachment"
-		crushAttachment.Parent = hrp
+		pcall(function()
+			crushAttachment = Instance.new("Attachment")
+			crushAttachment.Name = "ArtemCrushAttachment"
+			crushAttachment.Parent = hrp
+		end)
 	end
 	if not crushForce or not crushForce.Parent then
-		crushForce = Instance.new("VectorForce")
-		crushForce.Name = "ArtemCrushForce"
-		crushForce.Attachment0 = crushAttachment
-		crushForce.RelativeTo = Enum.ActuatorRelativeTo.World
-		crushForce.ApplyAtCenterOfMass = true
-		crushForce.Parent = hrp
+		pcall(function()
+			crushForce = Instance.new("VectorForce")
+			crushForce.Name = "ArtemCrushForce"
+			crushForce.Attachment0 = crushAttachment
+			crushForce.RelativeTo = Enum.ActuatorRelativeTo.World
+			crushForce.ApplyAtCenterOfMass = true
+			crushForce.Parent = hrp
+		end)
 	end
-	if onGround then
-		local downPush = 1800 + math.abs(math.sin(crushTime * 60)) * 2200
-		crushForce.Force = Vector3.new(0, -downPush, 0)
-	else
-		crushForce.Force = Vector3.zero
+	if crushForce and crushForce.Parent then
+		pcall(function()
+			if onGround then
+				local downPush = 1800 + math.abs(math.sin(crushTime * 60)) * 2200
+				crushForce.Force = Vector3.new(0, -downPush, 0)
+			else
+				crushForce.Force = Vector3.zero
+			end
+		end)
 	end
 
 	local lowerTorso = char:FindFirstChild("LowerTorso")
@@ -834,27 +863,29 @@ local function updateSpinAndCrush(dt)
 	end)
 end
 
--- Fly
+-- Fly (совместим с ПК-клавишами и мобильным стиком MoveDirection / Delta)
 local flyBodyVelocity = nil
 local flyBodyGyro = nil
 
 local function stopFly()
 	if flyBodyVelocity then
-		flyBodyVelocity:Destroy()
+		pcall(function() flyBodyVelocity:Destroy() end)
 		flyBodyVelocity = nil
 	end
 	if flyBodyGyro then
-		flyBodyGyro:Destroy()
+		pcall(function() flyBodyGyro:Destroy() end)
 		flyBodyGyro = nil
 	end
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if hum then
-		hum.PlatformStand = false
+		pcall(function()
+			hum.PlatformStand = false
+		end)
 	end
 end
 
-local function updateFly()
+local function updateFly(dt)
 	local char = LocalPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -864,49 +895,96 @@ local function updateFly()
 		return
 	end
 
-	if not flyBodyVelocity or not flyBodyVelocity.Parent then
-		flyBodyVelocity = Instance.new("BodyVelocity")
-		flyBodyVelocity.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-		flyBodyVelocity.Velocity = Vector3.zero
-		flyBodyVelocity.Parent = hrp
-	end
+	pcall(function()
+		hum.PlatformStand = false
+	end)
 
-	if not flyBodyGyro or not flyBodyGyro.Parent then
-		flyBodyGyro = Instance.new("BodyGyro")
-		flyBodyGyro.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
-		flyBodyGyro.P = 1e4
-		flyBodyGyro.Parent = hrp
-	end
-
-	hum.PlatformStand = true
 	local cam = workspace.CurrentCamera
+	local camCf = cam and cam.CFrame or CFrame.identity
 	local moveDir = Vector3.zero
+	local usedKeyboard = false
 
-	if UserInputService:IsKeyDown(Enum.KeyCode.W) then
-		moveDir += cam.CFrame.LookVector
-	end
-	if UserInputService:IsKeyDown(Enum.KeyCode.S) then
-		moveDir -= cam.CFrame.LookVector
-	end
-	if UserInputService:IsKeyDown(Enum.KeyCode.D) then
-		moveDir += cam.CFrame.RightVector
-	end
-	if UserInputService:IsKeyDown(Enum.KeyCode.A) then
-		moveDir -= cam.CFrame.RightVector
-	end
-	if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
-		moveDir += Vector3.new(0, 1, 0)
-	end
-	if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
-		moveDir -= Vector3.new(0, 1, 0)
+	if not UserInputService:GetFocusedTextBox() then
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+			moveDir += camCf.LookVector
+			usedKeyboard = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+			moveDir -= camCf.LookVector
+			usedKeyboard = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+			moveDir += camCf.RightVector
+			usedKeyboard = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+			moveDir -= camCf.RightVector
+			usedKeyboard = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
+			moveDir += Vector3.new(0, 1, 0)
+			usedKeyboard = true
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+			moveDir -= Vector3.new(0, 1, 0)
+			usedKeyboard = true
+		end
 	end
 
-	if moveDir.Magnitude > 0 then
+	-- На телефоне берём направление виртуального стика MoveDirection
+	if not usedKeyboard then
+		local stickDir = hum.MoveDirection
+		if stickDir.Magnitude > 0.05 then
+			local flatLook = Vector3.new(camCf.LookVector.X, 0, camCf.LookVector.Z)
+			if flatLook.Magnitude > 0.01 then
+				flatLook = flatLook.Unit
+				local forwardAmt = stickDir:Dot(flatLook)
+				if math.abs(forwardAmt) > 0.15 then
+					moveDir = Vector3.new(stickDir.X, camCf.LookVector.Y * forwardAmt, stickDir.Z)
+				else
+					moveDir = stickDir
+				end
+			else
+				moveDir = stickDir
+			end
+		end
+	end
+
+	if moveDir.Magnitude > 0.001 then
 		moveDir = moveDir.Unit
+	else
+		moveDir = Vector3.zero
 	end
 
-	flyBodyVelocity.Velocity = moveDir * Config.FlySpeed
-	flyBodyGyro.CFrame = cam.CFrame.Rotation
+	local targetVel = moveDir * Config.FlySpeed
+
+	pcall(function()
+		if not flyBodyVelocity or not flyBodyVelocity.Parent then
+			flyBodyVelocity = Instance.new("BodyVelocity")
+			flyBodyVelocity.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+			flyBodyVelocity.P = 1250
+			flyBodyVelocity.Parent = hrp
+		end
+		flyBodyVelocity.Velocity = targetVel
+	end)
+
+	pcall(function()
+		if not flyBodyGyro or not flyBodyGyro.Parent then
+			flyBodyGyro = Instance.new("BodyGyro")
+			flyBodyGyro.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+			flyBodyGyro.P = 1e4
+			flyBodyGyro.Parent = hrp
+		end
+		flyBodyGyro.CFrame = camCf.Rotation
+	end)
+
+	-- Надёжный фолбэк для мобильных/ограниченных окружений, где BodyVelocity может не применяться
+	pcall(function()
+		hrp.AssemblyLinearVelocity = targetVel
+		if targetVel.Magnitude > 0.01 and dt then
+			hrp.CFrame = hrp.CFrame + targetVel * dt
+		end
+	end)
 end
 
 -- Экспериментальный Kill All через поиск RemoteEvent урона/попаданий (сервер может отклонять)
@@ -1051,6 +1129,7 @@ end
 
 local function restoreGui()
 	if isUnloaded then return end
+	fitMainFrameToViewport()
 	MiniButton.Visible = false
 	MainFrame.Visible = true
 end
@@ -1101,7 +1180,7 @@ end))
 trackConn(MinimizeBtn.MouseButton1Click:Connect(minimizeGui))
 trackConn(CloseBtn.MouseButton1Click:Connect(unloadScript))
 
--- Сборка интерфейса ArtemGUI • Universal v1.03
+-- Сборка интерфейса ArtemGUI • Universal v1.04
 createSection("Visuals")
 
 createToggle("Player ESP", false, function(state)
@@ -1279,7 +1358,7 @@ trackConn(RunService.RenderStepped:Connect(function(dt)
 
 	updateHitboxes()
 	updateSpinAndCrush(dt)
-	updateFly()
+	updateFly(dt)
 end))
 
 trackConn(RunService.Stepped:Connect(function()
