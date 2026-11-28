@@ -22,6 +22,7 @@ local Config = {
 	JumpPowerEnabled = false,
 	JumpPower = 65,
 	KillAllRemotesEnabled = false,
+	GuiScale = 1.0,
 	ToggleKey = Enum.KeyCode.RightShift
 }
 
@@ -125,11 +126,18 @@ MiniStroke.Color = RedColor
 MiniStroke.Thickness = 1.6
 MiniStroke.Parent = MiniButton
 
--- Главное окно (адаптируется под экран телефона и ПК)
+local MiniScale = Instance.new("UIScale")
+MiniScale.Scale = 1
+MiniScale.Parent = MiniButton
+
+-- Главное окно (адаптируется под экран телефона и ПК + масштабируется через UIScale)
+local BASE_WIDTH = 375
+local BASE_HEIGHT = 520
+
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 375, 0, 520)
-MainFrame.Position = UDim2.new(0.5, -187, 0.5, -260)
+MainFrame.Size = UDim2.new(0, BASE_WIDTH, 0, BASE_HEIGHT)
+MainFrame.Position = UDim2.new(0.5, -math.floor(BASE_WIDTH / 2), 0.5, -math.floor(BASE_HEIGHT / 2))
 MainFrame.BackgroundColor3 = Color3.fromRGB(20, 21, 25)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -142,25 +150,43 @@ MainStroke.Color = Color3.fromRGB(58, 60, 68)
 MainStroke.Thickness = 1.2
 MainStroke.Parent = MainFrame
 
-local function fitMainFrameToViewport()
+local MainScale = Instance.new("UIScale")
+MainScale.Scale = 1
+MainScale.Parent = MainFrame
+
+local function applyGuiLayoutAndScale()
 	if isUnloaded then return end
 	local cam = workspace.CurrentCamera
 	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-	local w = math.clamp(vp.X - 24, 240, 375)
-	local h = math.clamp(vp.Y - 48, 220, 520)
-	MainFrame.Size = UDim2.new(0, w, 0, h)
-	MainFrame.Position = UDim2.new(0.5, -math.floor(w / 2), 0.5, -math.floor(h / 2))
+
+	local baseW = math.clamp(vp.X - 24, 240, BASE_WIDTH)
+	local baseH = math.clamp(vp.Y - 48, 220, BASE_HEIGHT)
+	MainFrame.Size = UDim2.new(0, baseW, 0, baseH)
+
+	local maxFitScaleX = math.max((vp.X - 16) / math.max(baseW, 1), 0.35)
+	local maxFitScaleY = math.max((vp.Y - 24) / math.max(baseH, 1), 0.35)
+	local maxAllowedScale = math.min(maxFitScaleX, maxFitScaleY)
+
+	local finalScale = math.clamp(Config.GuiScale, 0.35, math.max(maxAllowedScale, 0.35))
+	MainScale.Scale = finalScale
+	MiniScale.Scale = math.clamp(Config.GuiScale, 0.5, 1.5)
+
+	local scaledW = baseW * finalScale
+	local scaledH = baseH * finalScale
+	local posX = math.clamp(math.floor((vp.X - scaledW) / 2), 8, math.max(8, vp.X - scaledW - 8))
+	local posY = math.clamp(math.floor((vp.Y - scaledH) / 2), 8, math.max(8, vp.Y - scaledH - 8))
+	MainFrame.Position = UDim2.new(0, posX, 0, posY)
 end
 
-fitMainFrameToViewport()
+applyGuiLayoutAndScale()
 trackConn(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-	fitMainFrameToViewport()
+	applyGuiLayoutAndScale()
 	if workspace.CurrentCamera then
-		trackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitMainFrameToViewport))
+		trackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyGuiLayoutAndScale))
 	end
 end))
 if workspace.CurrentCamera then
-	trackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitMainFrameToViewport))
+	trackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyGuiLayoutAndScale))
 end
 
 -- Шапка
@@ -192,7 +218,7 @@ Title.Size = UDim2.new(1, -100, 1, 0)
 Title.Position = UDim2.new(0, 14, 0, 0)
 Title.BackgroundTransparency = 1
 Title.RichText = true
-Title.Text = '<font color="#DC2832">ArtemGUI</font> <font color="#8E93A0">•</font> <font color="#F0F2F6">Universal v1.04</font>'
+Title.Text = '<font color="#DC2832">ArtemGUI</font> <font color="#8E93A0">•</font> <font color="#F0F2F6">Universal v1.05</font>'
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 15
 Title.TextXAlignment = Enum.TextXAlignment.Left
@@ -931,7 +957,6 @@ local function updateFly(dt)
 		end
 	end
 
-	-- На телефоне берём направление виртуального стика MoveDirection
 	if not usedKeyboard then
 		local stickDir = hum.MoveDirection
 		if stickDir.Magnitude > 0.05 then
@@ -978,7 +1003,6 @@ local function updateFly(dt)
 		flyBodyGyro.CFrame = camCf.Rotation
 	end)
 
-	-- Надёжный фолбэк для мобильных/ограниченных окружений, где BodyVelocity может не применяться
 	pcall(function()
 		hrp.AssemblyLinearVelocity = targetVel
 		if targetVel.Magnitude > 0.01 and dt then
@@ -1129,7 +1153,7 @@ end
 
 local function restoreGui()
 	if isUnloaded then return end
-	fitMainFrameToViewport()
+	applyGuiLayoutAndScale()
 	MiniButton.Visible = false
 	MainFrame.Visible = true
 end
@@ -1180,7 +1204,14 @@ end))
 trackConn(MinimizeBtn.MouseButton1Click:Connect(minimizeGui))
 trackConn(CloseBtn.MouseButton1Click:Connect(unloadScript))
 
--- Сборка интерфейса ArtemGUI • Universal v1.04
+-- Сборка интерфейса ArtemGUI • Universal v1.05
+createSection("GUI Settings")
+
+createSliderWithInput("GUI Size Scale (0.5 - 1.5)", 0.5, 1.5, Config.GuiScale, 2, function(val)
+	Config.GuiScale = val
+	applyGuiLayoutAndScale()
+end)
+
 createSection("Visuals")
 
 createToggle("Player ESP", false, function(state)
